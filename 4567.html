@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>चोरी प्रतिबंधक अलार्म</title>
+    <style>
+        body { 
+            font-family: 'Arial', sans-serif; 
+            background: #121212; color: white; 
+            text-align: center; display: flex; 
+            flex-direction: column; justify-content: center; 
+            height: 100vh; margin: 0; 
+        }
+        .container { padding: 20px; }
+        #status { font-size: 1.5rem; margin-bottom: 20px; color: #ffcc00; }
+        
+        /* बटन स्टाईल */
+        button { 
+            padding: 15px 40px; font-size: 1.2rem; 
+            font-weight: bold; border: none; 
+            border-radius: 50px; cursor: pointer; 
+            transition: 0.3s; 
+        }
+        .arm-btn { background: #28a745; color: white; }
+        .disarm-btn { background: #dc3545; color: white; }
+        
+        /* सायरन वाजतानाची स्क्रीन */
+        .alarm-active { background: red !important; animation: blink 0.2s infinite; }
+        @keyframes blink { 
+            0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } 
+        }
+        
+        #pinArea { display: none; margin-top: 20px; }
+        input { padding: 10px; font-size: 1rem; width: 100px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="mainContent">
+        <div id="status">यंत्रणा: बंद (Disarmed)</div>
+        <button id="actionBtn" class="arm-btn" onclick="toggleSystem()">अलार्म चालू करा (ARM)</button>
+        
+        <div id="pinArea">
+            <p>बंद करण्यासाठी पिन टाका:</p>
+            <input type="password" id="pinInput" placeholder="PIN">
+        </div>
+    </div>
+
+    <audio id="siren" loop>
+        <source src="https://actions.google.com/sounds/v1/alarms/emergency_siren.ogg" type="audio/ogg">
+    </audio>
+
+    <script>
+        let isArmed = false;
+        let isTriggered = false;
+        let initialMove = null;
+        const SECRET_PIN = "1234"; // तुमचा पिन येथे बदला
+
+        const btn = document.getElementById('actionBtn');
+        const status = document.getElementById('status');
+        const siren = document.getElementById('siren');
+        const pinArea = document.getElementById('pinArea');
+        const pinInput = document.getElementById('pinInput');
+
+        async function toggleSystem() {
+            if (!isArmed) {
+                // सेन्सर परवानगी (iOS साठी)
+                if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    const permission = await DeviceOrientationEvent.requestPermission();
+                    if (permission !== 'granted') return alert("परवानगी नाकारली!");
+                }
+                arm();
+            }
+        }
+
+        function arm() {
+            isArmed = true;
+            status.innerText = "यंत्रणा सुरू होत आहे... ५ सेकंद थांबा";
+            btn.style.display = "none";
+
+            setTimeout(() => {
+                status.innerText = "🔒 यंत्रणा सक्रिय (ARMED)";
+                window.addEventListener('deviceorientation', detectMovement);
+            }, 5000);
+        }
+
+        function detectMovement(e) {
+            if (!initialMove) {
+                initialMove = { x: e.beta, y: e.gamma };
+                return;
+            }
+
+            let moveX = Math.abs(e.beta - initialMove.x);
+            let moveY = Math.abs(e.gamma - initialMove.y);
+
+            if ((moveX > 10 || moveY > 10) && !isTriggered) {
+                triggerAlarm();
+            }
+        }
+
+        function triggerAlarm() {
+            isTriggered = true;
+            status.innerText = "🚨 चोरीची हालचाल आढळली! 🚨";
+            document.body.classList.add('alarm-active');
+            siren.play();
+            pinArea.style.display = "block";
+            pinInput.focus();
+        }
+
+        // पिन तपासणे
+        pinInput.addEventListener('input', () => {
+            if (pinInput.value === SECRET_PIN) {
+                disarm();
+            }
+        });
+
+        function disarm() {
+            isArmed = false;
+            isTriggered = false;
+            initialMove = null;
+            siren.pause();
+            siren.currentTime = 0;
+            document.body.classList.remove('alarm-active');
+            status.innerText = "यंत्रणा: बंद (Disarmed)";
+            btn.style.display = "inline-block";
+            pinArea.style.display = "none";
+            pinInput.value = "";
+            window.removeEventListener('deviceorientation', detectMovement);
+        }
+    </script>
+</body>
+</html>
